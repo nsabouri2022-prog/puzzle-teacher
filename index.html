@@ -127,6 +127,30 @@
       pointer-events: none;
     }
 
+    #game-over-banner {
+      position: fixed;
+      top: 28px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.8);
+      padding: 14px 36px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      font-size: clamp(24px, 4vw, 38px);
+      font-weight: 900;
+      letter-spacing: 1px;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 15;
+    }
+
+    #game-over-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
     #fx-canvas {
       position: fixed;
       inset: 0;
@@ -144,6 +168,8 @@
       <div id="grid"></div>
     </div>
   </div>
+
+  <div id="game-over-banner">Game Over</div>
   <canvas id="fx-canvas"></canvas>
 
   <audio id="cheer-audio" src="kids_cheering.mp3" preload="auto"></audio>
@@ -164,6 +190,7 @@
     const boardEl = document.getElementById("board");
     const imgEl = document.getElementById("target-image");
     const gridEl = document.getElementById("grid");
+    const gameOverEl = document.getElementById("game-over-banner");
     const cheerAudio = document.getElementById("cheer-audio");
     const canvas = document.getElementById("fx-canvas");
     const ctx = canvas.getContext("2d");
@@ -197,6 +224,7 @@
       stepIndex = 0;
       isCelebrating = false;
       boardEl.classList.remove("celebrate");
+      gameOverEl.classList.remove("show");
 
       for (let pos = 0; pos < 4; pos++) {
         const tile = document.createElement("div");
@@ -326,6 +354,7 @@
         if (stepIndex === revealOrder.length) {
           isCelebrating = true;
           boardEl.classList.add("celebrate");
+          gameOverEl.classList.add("show");
           playCheerSound();
           spawnCelebration();
         }
