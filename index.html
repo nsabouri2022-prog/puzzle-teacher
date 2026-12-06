@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Puzzle Reveal</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #f8fafc 0%, #e2e8f0 100%);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    #board {
+      position: relative;
+      width: min(86vw, 620px);
+      height: min(82vh, 620px);
+      border-radius: 28px;
+      overflow: hidden;
+      background: #ffffff;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
+      border: 6px solid #ffffff;
+    }
+
+    #target-image {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #ffffff;
+      transform: scale(1);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #board.celebrate #target-image {
+      transform: scale(1.03);
+    }
+
+    #grid {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      z-index: 2;
+    }
+
+    .tile {
+      position: relative;
+      background: linear-gradient(145deg, #38bdf8 0%, #2563eb 100%);
+      border: 3px solid rgba(255, 255, 255, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+      will-change: transform, opacity;
+    }
+
+    .tile:nth-child(2) {
+      background: linear-gradient(145deg, #fbbf24 0%, #f97316 100%);
+    }
+
+    .tile:nth-child(3) {
+      background: linear-gradient(145deg, #34d399 0%, #059669 100%);
+    }
+
+    .tile:nth-child(4) {
+      background: linear-gradient(145deg, #f472b6 0%, #db2777 100%);
+    }
+
+    .tile-badge {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.28);
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      color: #ffffff;
+      font-size: 30px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+    }
+
+    .tile.revealed[data-pos="0"] {
+      transform: translate(-110%, -110%) rotate(-12deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .tile.revealed[data-pos="1"] {
+      transform: translate(110%, -110%) rotate(12deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .tile.revealed[data-pos="2"] {
+      transform: translate(-110%, 110%) rotate(-12deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .tile.revealed[data-pos="3"] {
+      transform: translate(110%, 110%) rotate(12deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="board">
+      <img id="target-image" src="img1.jpg" alt="" />
+      <div id="grid"></div>
+    </div>
+  </div>
+  <canvas id="fx-canvas"></canvas>
+
+  <audio id="cheer-audio" src="kids_cheering.mp3" preload="auto"></audio>
+
+  <script>
+    const IMAGES = [
+      "img1.jpg",
+      "img2.jpg",
+      "img3.jpg",
+      "img4.jpg",
+      "img5.jpg",
+      "img6.jpg",
+      "img7.jpg",
+      "img8.jpg"
+    ];
+
+    const stageEl = document.getElementById("stage");
+    const boardEl = document.getElementById("board");
+    const imgEl = document.getElementById("target-image");
+    const gridEl = document.getElementById("grid");
+    const cheerAudio = document.getElementById("cheer-audio");
+    const canvas = document.getElementById("fx-canvas");
+    const ctx = canvas.getContext("2d");
+
+    let currentImageIndex = 0;
+    let revealOrder = [];
+    let stepIndex = 0;
+    let isCelebrating = false;
+    let particles = [];
+    let animFrameId = null;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function shuffleOrder() {
+      const indices = [0, 1, 2, 3];
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+      return indices;
+    }
+
+    function buildTiles() {
+      gridEl.innerHTML = "";
+      revealOrder = shuffleOrder();
+      stepIndex = 0;
+      isCelebrating = false;
+      boardEl.classList.remove("celebrate");
+
+      for (let pos = 0; pos < 4; pos++) {
+        const tile = document.createElement("div");
+        tile.className = "tile";
+        tile.dataset.pos = String(pos);
+
+        const orderNumber = revealOrder.indexOf(pos) + 1;
+        const badge = document.createElement("div");
+        badge.className = "tile-badge";
+        badge.textContent = String(orderNumber);
+
+        tile.appendChild(badge);
+        gridEl.appendChild(tile);
+      }
+    }
+
+    function loadImage(index) {
+      currentImageIndex = ((index % IMAGES.length) + IMAGES.length) % IMAGES.length;
+      imgEl.src = IMAGES[currentImageIndex];
+      buildTiles();
+    }
+
+    function playCheerSound() {
+      cheerAudio.currentTime = 0;
+      const playPromise = cheerAudio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {});
+      }
+    }
+
+    function spawnCelebration() {
+      particles = [];
+      const colors = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#ec4899", "#8b5cf6"];
+      const total = 150;
+
+      for (let i = 0; i < total; i++) {
+        const isFlower = i % 3 === 0;
+        particles.push({
+          x: Math.random() * canvas.width,
+          y: -20 - Math.random() * canvas.height * 0.6,
+          vx: (Math.random() - 0.5) * 3.5,
+          vy: 2.5 + Math.random() * 4.5,
+          size: isFlower ? 10 + Math.random() * 10 : 7 + Math.random() * 8,
+          rotation: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.14,
+          color: colors[i % colors.length],
+          isFlower,
+          petals: 5 + Math.floor(Math.random() * 2),
+          swayOffset: Math.random() * Math.PI * 2
+        });
+      }
+
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      renderParticles();
+    }
+
+    function drawFlower(p) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+      ctx.fillStyle = p.color;
+
+      for (let i = 0; i < p.petals; i++) {
+        ctx.rotate((Math.PI * 2) / p.petals);
+        ctx.beginPath();
+        ctx.ellipse(0, p.size * 0.55, p.size * 0.32, p.size * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.arc(0, 0, p.size * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = "#fde047";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawRibbon(p) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size * 0.6, -p.size * 0.25, p.size * 1.2, p.size * 0.5);
+      ctx.restore();
+    }
+
+    function renderParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      let activeCount = 0;
+
+      for (const p of particles) {
+        p.swayOffset += 0.05;
+        p.x += p.vx + Math.sin(p.swayOffset) * 0.8;
+        p.y += p.vy;
+        p.rotation += p.vRot;
+
+        if (p.y < canvas.height + 40) {
+          activeCount++;
+          if (p.isFlower) {
+            drawFlower(p);
+          } else {
+            drawRibbon(p);
+          }
+        }
+      }
+
+      if (activeCount > 0) {
+        animFrameId = requestAnimationFrame(renderParticles);
+      } else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    function handleStageClick() {
+      if (isCelebrating) {
+        loadImage(currentImageIndex + 1);
+        return;
+      }
+
+      if (stepIndex < revealOrder.length) {
+        const targetPos = revealOrder[stepIndex];
+        const tile = gridEl.querySelector(`.tile[data-pos="${targetPos}"]`);
+        if (tile) {
+          tile.classList.add("revealed");
+        }
+        stepIndex++;
+
+        if (stepIndex === revealOrder.length) {
+          isCelebrating = true;
+          boardEl.classList.add("celebrate");
+          playCheerSound();
+          spawnCelebration();
+        }
+      }
+    }
+
+    stageEl.addEventListener("click", handleStageClick);
+    loadImage(0);
+  </script>
+</body>
+</html>
